@@ -1,4 +1,9 @@
 import time
+import os
+import sys
+import time
+import threading
+from pynput import keyboard
 
 import cv2
 import mediapipe as mp
@@ -11,13 +16,29 @@ from utils.helper import apply_deadzone, normalize_angle
 
 from output.udp_output import OpenTrackUDP
 
-MODEL_PATH = "models/face_landmarker.task"
+from ui.display import build_display
 
 # landmark visualization on the webcam feed.
 DRAW_DEBUG_LANDMARKS = True
 
 # Allows us to send OpenTrack our telemetry data over UDP protocol
 opentrack = OpenTrackUDP()
+
+# For recentering the head pose
+recenter_requested = threading.Event()
+def on_recenter():
+    recenter_requested.set()
+
+def resource_path(relative):
+    """Works both when running normally and inside the packaged app."""
+    if hasattr(sys, "_MEIPASS"):
+        base = sys._MEIPASS  # packaged app
+    else:
+        # src/main.py -> go up one level to the project root
+        base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, relative)
+
+MODEL_PATH = resource_path("models/face_landmarker.task")
 
 def main():
 
@@ -48,10 +69,15 @@ def main():
     # Camera setup
     # --------------------------------------------------
 
-    camera = cv2.VideoCapture(0)
-
-    if not camera.isOpened():
-        raise RuntimeError("Could not open webcam")
+    camera = None
+    for _ in range(20):  # wait up to ~10 seconds for camera permission
+        camera = cv2.VideoCapture(0)
+        if camera.isOpened():
+            break
+        camera.release()
+        time.sleep(0.5)
+    else:
+        raise RuntimeError("Could not open webcam. Allow camera access in System Settings.")
 
     # --------------------------------------------------
     # Center position
@@ -74,6 +100,13 @@ def main():
     smoothed_pitch = 0.0
     smoothed_yaw = 0.0
     smoothed_roll = 0.0
+
+    # -------------------------------------------------
+    # Output pose values
+    # --------------------------------------------------
+    output_pitch = output_yaw = output_roll = 0.0
+    recentered_at = 0.0
+
 
     # EMA smoothing factor.
     #
@@ -103,6 +136,12 @@ def main():
     # --------------------------------------------------
     # Main loop
     # --------------------------------------------------
+    
+    
+    hotkeys = keyboard.GlobalHotKeys({
+        '<ctrl>+<alt>+<shift>+c': on_recenter,
+    })
+    hotkeys.start()
 
     while True:
 
@@ -559,7 +598,14 @@ def main():
 
         cv2.imshow(
             "TrackIt",
-            frame
+            build_display(
+                frame,
+                output_pitch,
+                output_yaw,
+                output_roll,
+                has_pose,
+                recentered_at
+            )
         )
 
 
@@ -576,7 +622,8 @@ def main():
         # Center tracking
         # --------------------------------------------------
 
-        if key == ord("c") and has_pose:
+        if (recenter_requested.is_set()) and has_pose:
+            recenter_requested.clear()
             center_pitch = true_pitch
             center_yaw = true_yaw
             center_roll = true_roll
@@ -590,6 +637,7 @@ def main():
             smoothed_pitch = 0.0
             smoothed_yaw = 0.0
             smoothed_roll = 0.0
+            recentered_at = time.monotonic()
 
 
         # --------------------------------------------------
