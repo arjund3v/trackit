@@ -37,6 +37,9 @@ dist/
 # Temporary files
 *.tmp
 *.swp
+<<<<<<< HEAD
 
 __pycache__/
 *.pyc
+=======
+>>>>>>> origin/main
