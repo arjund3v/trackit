@@ -1,0 +1,12 @@
+name: Build Windows
+
+on:
+  push:
+    branches: [V1-Python]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Say Hello
+        run: echo "Hello from Windows"
