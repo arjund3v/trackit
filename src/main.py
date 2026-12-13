@@ -18,6 +18,11 @@ from output.udp_output import OpenTrackUDP
 
 from ui.display import build_display
 
+if sys.platform == "win32":
+    import ctypes
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("TrackIt.App")
+icon_set = False
+
 # landmark visualization on the webcam feed.
 DRAW_DEBUG_LANDMARKS = True
 
@@ -38,9 +43,40 @@ def resource_path(relative):
         base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(base, relative)
 
+# Icon for the window and the packaged app.
+ICON_PATH = resource_path("assets/icon.ico")
+
+def set_window_icon(title, icon_path):
+    """OpenCV can't set a window icon, so do it through the Win32 API."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    user32.FindWindowW.restype = wintypes.HWND
+    user32.LoadImageW.restype = wintypes.HANDLE
+    user32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT,ctypes.c_int, ctypes.c_int, wintypes.UINT]
+    user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+
+    hwnd = user32.FindWindowW(None, title)
+    if not hwnd:
+        return
+    
+    IMAGE_ICON, LR_LOADFROMFILE, WM_SETICON = 1, 0x10, 0x80
+    big = user32.LoadImageW(None, icon_path, IMAGE_ICON, 32, 32, LR_LOADFROMFILE)
+    small = user32.LoadImageW(None, icon_path, IMAGE_ICON, 16, 16, LR_LOADFROMFILE)
+    user32.SendMessageW(hwnd, WM_SETICON, 1, big)    # taskbar / alt-tab
+    user32.SendMessageW(hwnd, WM_SETICON, 0, small)  # title bar
+
 MODEL_PATH = resource_path("models/face_landmarker.task")
 
 def main():
+
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("TrackIt.App")
+    icon_set = False
 
     # --------------------------------------------------
     # MediaPipe setup
@@ -490,7 +526,7 @@ def main():
                     angles[1]
                 )
 
-                true_roll = normalize_angle(
+                true_roll = -normalize_angle(
                     angles[2]
                 )
 
@@ -574,21 +610,12 @@ def main():
                 game_roll = output_roll * roll_gain
 
                 opentrack.send_pose(
+                    0,
+                    0,
+                    0,
                     game_yaw,
                     game_pitch,
                     game_roll
-                )
-
-
-                # --------------------------------------------------
-                # Debug output
-                # --------------------------------------------------
-
-                print(
-                    f"Pitch: {output_pitch:7.2f} | "
-                    f"Yaw: {output_yaw:7.2f} | "
-                    f"Roll: {output_roll:7.2f}",
-                    end="\r"
                 )
 
 
@@ -608,6 +635,10 @@ def main():
             )
         )
 
+        if not icon_set:
+            set_window_icon("TrackIt", ICON_PATH)
+            icon_set = True
+
 
         # --------------------------------------------------
         # Keyboard input
@@ -616,6 +647,10 @@ def main():
         # Only call waitKey once per frame.
 
         key = cv2.waitKey(1) & 0xFF
+
+        # Quit if the window was closed with the X button
+        if cv2.getWindowProperty("TrackIt", cv2.WND_PROP_VISIBLE) < 1:
+            break
 
 
         # --------------------------------------------------

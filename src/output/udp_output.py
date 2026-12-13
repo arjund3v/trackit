@@ -24,7 +24,7 @@ class OpenTrackUDP:
             socket.SOCK_DGRAM
         )
 
-    def send_pose(self, yaw=0.0, pitch=0.0, roll=0.0):
+    def send_pose(self, x, y, z, yaw=0.0, pitch=0.0, roll=0.0):
         # Pack the six pose values into a binary packet
         # in the format OpenTrack expects.
         #
@@ -34,9 +34,13 @@ class OpenTrackUDP:
         # d  = each value is a double-precision floating-point number
         #
         # Packet order:
-        # yaw, pitch, roll
+        # x, y, z, yaw, pitch, roll
+        x = y = z = 0.0
         packet = struct.pack(
-            "<3d",
+            "<6d",
+            x,
+            y,
+            z,
             yaw,
             pitch,
             roll

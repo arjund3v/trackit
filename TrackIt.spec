@@ -1,15 +1,19 @@
-from PyInstaller.utils.hooks import collect_all
-mp_datas, mp_binaries, mp_hiddenimports = collect_all('mediapipe')
-
 # -*- mode: python ; coding: utf-8 -*-
+from PyInstaller.utils.hooks import collect_all
+
+datas = [('models', 'models'), ('assets', 'assets')]
+binaries = []
+hiddenimports = []
+tmp_ret = collect_all('mediapipe')
+datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 
 
 a = Analysis(
     ['src/main.py'],
     pathex=[],
-    binaries=mp_binaries,
-    datas=mp_datas + [('models/face_landmarker.task', 'models')],
-    hiddenimports=mp_hiddenimports,
+    binaries=binaries,
+    datas=datas,
+    hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -35,7 +39,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon='assets/icon.ico',
+    icon=['assets/icon.ico'],
 )
 coll = COLLECT(
     exe,
@@ -45,13 +49,4 @@ coll = COLLECT(
     upx=True,
     upx_exclude=[],
     name='TrackIt',
-)
-app = BUNDLE(
-    coll,
-    name='TrackIt.app',
-    icon='assets/icon.ico',
-    bundle_identifier=None,
-    info_plist={
-        'NSCameraUsageDescription': 'TrackIt uses your camera to track your head movement.',
-    },
 )
