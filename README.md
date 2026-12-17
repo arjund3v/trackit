@@ -45,9 +45,10 @@ right-click `TrackIt.exe` → **Send to → Desktop (create shortcut)** instead 
 1. Open **OpenTrack**.
 2. Set **Input** to **UDP over network** and make sure the port is **4242**.
 3. Set **Output** to **freetrack 2.0 Enhanced**.
-4. Click **Start** in OpenTrack.
-5. Run **TrackIt.exe**. Sit in your normal position and press `Ctrl + Alt + Shift + C` to recenter.
-6. Launch DCS. Head tracking should work in the cockpit.
+> I suggest using the natural filter as it is the smoothest for head tracking.
+5. Click **Start** in OpenTrack.
+6. Run **TrackIt.exe**. Sit in your normal position and press `Ctrl + Alt + Shift + C` to recenter.
+7. Launch DCS. Head tracking should work in the cockpit.
 
 You can fine-tune how far the view moves using the curves in OpenTrack's **Mapping** settings.
 
@@ -66,6 +67,63 @@ You can fine-tune how far the view moves using the curves in OpenTrack's **Mappi
 - If the status shows **NO FACE**, check that nothing is blocking the camera and that no other app
   is using it.
 
+  
 ## How it works
 
-1. Each webcam frame is passed to MediaPipe's Face
+1. Each webcam frame is passed to MediaPipe's Face Landmarker, which fits a 3D face model and returns a 4×4 facial transformation matrix.
+2. The rotation part of that matrix is decomposed into yaw, pitch and roll.
+3. Angles are made relative to your recentered position, smoothed with an exponential moving average, and passed through a small deadzone.
+4. Gains are applied and the pose is sent to OpenTrack over UDP (`127.0.0.1:4242`), which passes it to DCS.
+
+An earlier version used OpenCV's `solvePnP` with a generic face model, but it became unstable at larger head turns, so TrackIt now uses MediaPipe's transform directly.
+
+## Building from source
+
+Requires Python 3.13.
+
+```powershell
+git clone <this repo>
+cd trackit
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+Run it directly:
+
+```powershell
+python src\main.py
+```
+
+Build the Windows app:
+
+```powershell
+pyinstaller --clean --noconfirm TrackIt.spec
+```
+
+The app is created in `dist\TrackIt\`.
+
+## Project structure
+
+```
+trackit/
+├── src/
+│   ├── main.py              # Tracking loop, pose maths, hotkeys
+│   ├── output/udp_output.py # Sends pose to OpenTrack over UDP
+│   ├── ui/display.py        # Camera view and yaw/pitch/roll panel
+│   └── utils/helper.py      # Angle normalization and deadzone
+├── models/                  # MediaPipe face landmarker model
+├── assets/                  # App icon
+├── TrackIt.spec             # PyInstaller build config
+└── .github/workflows/       # Windows build and release workflow
+```
+
+## Roadmap
+
+- Position tracking (6DOF: lean forward/back, side to side, up/down)
+- Settings for sensitivity, smoothing and deadzone without editing code
+- Camera selection
+
+## Releases
+
+Every push is built and checked on Windows by GitHub Actions. Pushing a version tag (e.g. `v0.1.0`) builds TrackIt and publishes it to the Releases page automatically.
