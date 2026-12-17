@@ -1,0 +1,78 @@
+# @prettier
+
+name: Build Windows
+permissions:
+  contents: write
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+    branches: ['main']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+
+      - name: Show what we have
+        run: |
+          python --version
+          pip --version
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Build
+        run: |
+          echo "Building the project..."
+          pyinstaller --clean --noconfirm TrackIt.spec
+
+      - name: Check build contents
+        shell: pwsh
+        run: |
+          echo "Checking build contents..."
+          if (-not (Test-Path -Path "dist/TrackIt/TrackIt.exe")) {
+              Write-Error "Build failed: TrackIt.exe not found."
+              exit 1
+          } elseif (-not (Test-Path -Path "dist/TrackIt/_internal/assets/icon.ico")) {
+              Write-Error "Build failed: icon.ico not found."
+              exit 1
+          } elseif (-not (Test-Path -Path "dist/TrackIt/_internal/models/face_landmarker.task")) {
+              Write-Error "Build failed: face_landmarker.task not found."
+              exit 1
+          } elseif (-not (Test-Path -Path "dist/TrackIt/_internal/mediapipe/tasks/c")) {
+              Write-Error "Build failed: mediapipe tasks not found."
+              exit 1
+          } else {
+              Write-Host "Build succeeded: All files are present."
+          }
+
+      - name: Zip Build
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "dist/TrackIt" -DestinationPath TrackIt-windows.zip
+
+      - name: Upload Build
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: TrackIt-windows
+          path: TrackIt-windows.zip
+
+      - name: Create Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: TrackIt-windows.zip
